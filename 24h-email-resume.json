@@ -1,0 +1,246 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 21 * * *"
+            }
+          ]
+        }
+      },
+      "id": "9b8d0f85-5274-40c3-a945-1f488f718a7d",
+      "name": "Schedule 21h",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -576,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "limit": 40,
+        "filters": {
+          "q": "newer_than:1d -category:promotions -category:social"
+        }
+      },
+      "id": "447adec8-d450-4d55-b5f5-15b544f7ce5f",
+      "name": "Get Emails",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        -352,
+        16
+      ],
+      "webhookId": "b434e2a0-786b-467d-9093-3204dd65f101",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "coEGYVvJcbnuUDaJ",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const emails = $input.all().map(i => `De: ${i.json.From}\\nSujet: ${i.json.Subject}\\n${(i.json.snippet || '').substring(0, 600)}`).join('\\n---\\n');\n\nconst prompt = `Fma ykhess emails dyal lyom. Dir résumé b darija wla français m9ssm:\\n🔴 Urgent\\n🟡 Khass jawab\\n⚪ Info\\nSir f lekher b 'Actions dyal ghedda' (liste).\\n\\nEmails:\\n${emails}`;\n\nreturn [{ json: {\n  date: new Date().toISOString().slice(0, 10),\n  prompt\n}}];"
+      },
+      "id": "849a4f1e-7a7e-4ea5-9b31-3a67dcdf8a02",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -128,
+        16
+      ]
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "models/gemini-3.8-flash",
+          "cachedResultName": "Gemini 3.8 Flash"
+        },
+        "messages": {
+          "values": [
+            {
+              "content": "={{ $json.prompt }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "includeMergedResponse": true,
+          "maxOutputTokens": 4096
+        }
+      },
+      "id": "41f0b697-c593-4cea-8be8-cefb3606b2e7",
+      "name": "Summarize Email with Gemini",
+      "type": "@n8n/n8n-nodes-langchain.googleGemini",
+      "typeVersion": 1.2,
+      "position": [
+        48,
+        16
+      ],
+      "retryOnFail": true,
+      "maxTries": 5,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "googlePalmApi": {
+          "id": null,
+          "name": "Gateway credits",
+          "__aiGatewayManaged": true
+        }
+      }
+    },
+    {
+      "parameters": {
+        "folderId": "default",
+        "title": "={{ 'Digest ' + $('Build Prompt').first().json.date }}"
+      },
+      "id": "e404ad33-de9d-4a62-9131-1803e17a079f",
+      "name": "Create Doc",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        304,
+        16
+      ],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "jmrPEe0gHSChPPt7",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentURL": "={{ $json.id }}",
+        "actionsUi": {
+          "actionFields": [
+            {
+              "action": "insert",
+              "text": "={{ $('Summarize Email with Gemini').first().json.mergedResponse }}"
+            }
+          ]
+        }
+      },
+      "id": "05f50f06-d47d-4e02-a35c-d53a4b8a1ea4",
+      "name": "Write Summary",
+      "type": "n8n-nodes-base.googleDocs",
+      "typeVersion": 2,
+      "position": [
+        528,
+        16
+      ],
+      "credentials": {
+        "googleDocsOAuth2Api": {
+          "id": "jmrPEe0gHSChPPt7",
+          "name": "Google Docs account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "type ur email here",
+        "subject": "={{ '📋 Résumé dyal nhar ' + $('Build Prompt').first().json.date }}",
+        "emailType": "text",
+        "message": "={{ $('Summarize Email with Gemini').first().json.mergedResponse + '\\n\\nNote kamla: https://docs.google.com/document/d/' + $('Create Doc').first().json.id }}",
+        "options": {}
+      },
+      "id": "eb708d90-3d5b-4ac9-87e1-9b5cf43dcc05",
+      "name": "Send Reminder",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.1,
+      "position": [
+        752,
+        16
+      ],
+      "webhookId": "df433850-509d-4f2b-93db-7f20a60ff8c6",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "coEGYVvJcbnuUDaJ",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Schedule 21h": {
+      "main": [
+        [
+          {
+            "node": "Get Emails",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get Emails": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Summarize Email with Gemini",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Summarize Email with Gemini": {
+      "main": [
+        [
+          {
+            "node": "Create Doc",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Create Doc": {
+      "main": [
+        [
+          {
+            "node": "Write Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Write Summary": {
+      "main": [
+        [
+          {
+            "node": "Send Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "e892c3b312b263796cf57eb0d40d5bb5100eb8474157eeca6c3132fb57df27ba"
+  }
+}
